@@ -52,19 +52,16 @@ public class MovementController : NetworkBehaviour
 
     #region Movimiento
 
-    [SerializeField] private float walkSpeed = 500f;
-    [SerializeField] private float runSpeed = 900f;
+    [SerializeField] private float walkSpeed = 8.3f;
+    [SerializeField] private float runSpeed = 15f;
     //[SerializeField] private float crouchSpeed = 3.9f;
+
 
     private void Movement(NetworkInfoData input)
     {
         kcc.Move(kcc.TransformRotation *
             new Vector3(input.movementAxis.x, 0, input.movementAxis.y) *
-            (Time.deltaTime * Speed(input)));
-
-        //rbPlayer.lineartvelocity = transform.localRotation *
-        //                    new Vector3(input.movementAxis.x, 0, input.movementAxis.y) *
-        //                    (Time.deltaTime * Speed(input)));
+            Speed(input));
     }
 
 

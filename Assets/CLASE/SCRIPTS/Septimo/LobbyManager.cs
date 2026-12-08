@@ -8,6 +8,7 @@ public class LobbyManager : MonoBehaviour
     [SerializeField] private GameObject sessionPrefab;
     [SerializeField] private Transform viewportContent;
 
+
     private Dictionary<string, SessionEntry> sessions = new Dictionary<string, SessionEntry>();
 
     private void OnEnable()

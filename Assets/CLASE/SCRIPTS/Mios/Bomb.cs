@@ -8,7 +8,7 @@ public class Bomb : NetworkBehaviour
     [SerializeField] private float explosionTime = 60f;
     [SerializeField] private float explosionRadius = 5f;
     [SerializeField] private int explosionDamage = 100;
-    private const float MaxDefuseDistance = 3.25f;
+    public const float MaxDefuseDistance = 3.25f;
 
     [Header("Effect")]
     [SerializeField] private GameObject explosionEffect;
@@ -163,9 +163,14 @@ public class Bomb : NetworkBehaviour
 
         // Mostrar explosi�n
 
-        RPC_ShowExplosion(transform.position);
+        GameManager gameManager = GetCurrentGameManager();
 
-        // AQU� se llama al RPC
+        if (gameManager != null)
+        {
+            gameManager.PlayerExplodedBomb(BombOwner);
+        }
+
+        // AQUI se llama al RPC
         RPC_ShowWinner(BombOwner);
 
 
@@ -192,29 +197,26 @@ public class Bomb : NetworkBehaviour
         if (GameFinished)
             return;
 
-
-        // El que plant� no puede desactivar
-        if (player == BombOwner)
+        if (player == PlayerRef.None ||
+            player == BombOwner)
             return;
 
+        GameManager gameManager =
+            GetCurrentGameManager();
+
+        if (gameManager == null ||
+            gameManager.IsMatchFinished())
+            return;
 
         Debug.Log(
-            "BOMBA DESACTIVADA POR: " +
-            player
+            "BOMBA DESACTIVADA POR: " + player
         );
-
 
         IsPlanted = false;
-
         GameFinished = true;
-
         ExplosionTimer = TickTimer.None;
 
-
-        // El jugador que desactiv� gana
-        RPC_ShowWinner(
-            player
-        );
+        gameManager.PlayerDefusedBomb(player);
     }
 
 
@@ -258,36 +260,98 @@ public class Bomb : NetworkBehaviour
     PlayerRef player,
     RpcInfo info = default)
     {
-        PlantBomb(player);
+        GameManager gameManager = GetCurrentGameManager();
+
+        if (gameManager != null)
+        {
+            gameManager.PlayerDefusedBomb(player);
+        }
     }
 
 
-    private void OnTriggerStay(Collider other)
+    private void Update()
     {
-        if (!IsPlanted)
+        if (Object == null ||
+            !Object.IsValid ||
+            Runner == null ||
+            !Runner.IsRunning)
             return;
 
-
-        NetworkObject playerObject =
-            other.GetComponentInParent<NetworkObject>();
-
-
-        if (playerObject == null)
+        if (!IsPlanted ||
+            GameFinished ||
+            Keyboard.current == null ||
+            !Keyboard.current.tKey.wasPressedThisFrame)
             return;
 
+        AgarrarObjeto localPlayer = null;
 
-        if (!playerObject.HasInputAuthority)
-            return;
+        AgarrarObjeto[] grabbers =
+            FindObjectsByType<AgarrarObjeto>(
+                FindObjectsSortMode.None
+            );
 
-
-        if (playerObject.InputAuthority == BombOwner)
-            return;
-
-
-        if (Keyboard.current.tKey.wasPressedThisFrame)
+        foreach (AgarrarObjeto grabber in grabbers)
         {
-            RPC_RequestDefuse();
+            if (grabber == null ||
+                grabber.Object == null ||
+                !grabber.Object.IsValid ||
+                !grabber.HasInputAuthority ||
+                grabber.Runner != Runner)
+                continue;
+
+            localPlayer = grabber;
+            break;
         }
+
+        if (localPlayer == null)
+            return;
+
+        PlayerRef requester =
+            localPlayer.Object.InputAuthority;
+
+        if (requester == PlayerRef.None ||
+            requester == BombOwner)
+            return;
+
+        float distance = Vector3.Distance(
+            localPlayer.Object.transform.position,
+            transform.position
+        );
+
+        Debug.Log("Distancia a la bomba: " + distance);
+
+        if (distance > MaxDefuseDistance)
+            return;
+
+        Bomb[] bombs =
+            FindObjectsByType<Bomb>(
+                FindObjectsSortMode.None
+            );
+
+        foreach (Bomb otherBomb in bombs)
+        {
+            if (otherBomb == null ||
+                otherBomb == this ||
+                otherBomb.Object == null ||
+                !otherBomb.Object.IsValid ||
+                otherBomb.Runner != Runner ||
+                !otherBomb.IsPlanted ||
+                otherBomb.GameFinished ||
+                otherBomb.BombOwner == requester)
+                continue;
+
+            float otherDistance = Vector3.Distance(
+                localPlayer.Object.transform.position,
+                otherBomb.transform.position
+            );
+
+            if (otherDistance < distance)
+                return;
+        }
+
+        Debug.Log("Solicitando desactivar bomba");
+
+        RPC_RequestDefuse();
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority, HostMode = RpcHostMode.SourceIsHostPlayer)]
@@ -343,5 +407,39 @@ public class Bomb : NetworkBehaviour
             gameUI.MostrarPerdiste();
         }
     }
+    public override void Spawned()
+    {
+        if (!HasStateAuthority)
+            return;
 
+        IsPlanted = false;
+        GameFinished = false;
+        BombOwner = PlayerRef.None;
+        ExplosionTimer = TickTimer.None;
+    }
+
+    private GameManager GetCurrentGameManager()
+    {
+        GameManager[] managers =
+            FindObjectsByType<GameManager>(
+                FindObjectsSortMode.None
+            );
+
+        foreach (GameManager manager in managers)
+        {
+            if (manager.Object != null &&
+                manager.Object.IsValid &&
+                manager.Runner == Runner &&
+                manager.HasStateAuthority)
+            {
+                return manager;
+            }
+        }
+
+        Debug.LogError(
+            "No se encontro un GameManager valido para esta partida"
+        );
+
+        return null;
+    }
 }

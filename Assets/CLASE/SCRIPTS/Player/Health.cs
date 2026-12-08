@@ -1,10 +1,12 @@
 using Fusion;
 using UnityEngine;
+using TMPro;
 
 public class Health : NetworkBehaviour
 {
     [Header("Health")]
     [SerializeField] private int maxHealth = 100;
+    private TMP_Text healthText;
 
 
     [Networked]
@@ -21,13 +23,33 @@ public class Health : NetworkBehaviour
 
     public override void Spawned()
     {
-        if (!HasStateAuthority)
-            return;
+        if (HasStateAuthority)
+        {
+            ActualHealth = maxHealth;
+            IsDead = false;
+        }
 
-        ActualHealth = maxHealth;
-        IsDead = false;
+        if (HasInputAuthority)
+        {
+            if (PhotonManager.Instance != null)
+            {
+                healthText = PhotonManager.Instance.HealthText;
+
+                PhotonManager.Instance.ShowHealthUI();
+            }
+        }
     }
 
+    public override void Render()
+    {
+        if (!HasInputAuthority)
+            return;
+
+        if (healthText != null)
+        {
+            healthText.text = ActualHealth + "/" + maxHealth;
+        }
+    }
 
     // ==========================================
     // RECIBIR DAÑO

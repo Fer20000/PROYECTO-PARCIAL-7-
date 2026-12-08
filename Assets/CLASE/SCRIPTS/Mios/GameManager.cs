@@ -27,9 +27,19 @@ public class GameManager : NetworkBehaviour
     [SerializeField] private GameObject winPanel;
     [SerializeField] private GameObject losePanel;
 
+    private bool resultSaved = false;
+
 
     public override void Spawned()
     {
+        resultSaved = false;
+
+        if (PhotonManager.Instance != null)
+        {
+            winPanel = PhotonManager.Instance.WinResultPanel;
+            losePanel = PhotonManager.Instance.LoseResultPanel;
+        }
+
         if (HasStateAuthority)
         {
             GameFinished = false;
@@ -101,15 +111,52 @@ public class GameManager : NetworkBehaviour
         RPC_ShowResult(winner);
     }
 
+    private async void SaveMatchResult(bool playerWon)
+    {
+        if (resultSaved)
+            return;
 
+        PlayfabManager playfabManager =
+            FindFirstObjectByType<PlayfabManager>();
+
+        if (playfabManager == null)
+        {
+            Debug.LogError("No se encontro PlayfabManager");
+            return;
+        }
+
+        if (!PlayFab.PlayFabClientAPI.IsClientLoggedIn())
+        {
+            Debug.LogError("El jugador no ha iniciado sesion en PlayFab");
+            return;
+        }
+
+        resultSaved = true;
+
+        try
+        {
+            await playfabManager.UpdateMatchResult(playerWon);
+
+            Debug.Log("Resultado guardado en PlayFab");
+        }
+        catch (System.Exception error)
+        {
+            Debug.LogException(error);
+        }
+    }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_ShowResult(PlayerRef winner)
     {
+        if (PhotonManager.Instance != null)
+        {
+            PhotonManager.Instance.MarkMatchFinished();
+            PhotonManager.Instance.HideHealthUI();
+        }
         // Liberar el mouse al terminar la partida
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-
+      
         bool playerWon = Runner.LocalPlayer == winner;
 
         if (playerWon)
@@ -132,6 +179,11 @@ public class GameManager : NetworkBehaviour
 
             Debug.Log("PERDISTE");
         }
-    }
 
+        SaveMatchResult(playerWon);
+    }
+    public bool IsMatchFinished()
+    {
+        return GameFinished;
+    }
 }
