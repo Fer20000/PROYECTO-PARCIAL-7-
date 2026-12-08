@@ -281,8 +281,7 @@ public class PhotonManager : MonoBehaviour, INetworkRunnerCallbacks // Interfaz 
             SessionName = serverName,
             Scene = sceneInfo,
             SceneManager =
-                runner.GetComponent<NetworkSceneManagerDefault>(),
-            PlayerCount = 2
+        runner.GetComponent<NetworkSceneManagerDefault>()
         });
     }
 
@@ -536,10 +535,9 @@ public class PhotonManager : MonoBehaviour, INetworkRunnerCallbacks // Interfaz 
             currentRunner.IsShutdown)
             return;
 
-        if (matchStartedRunner == currentRunner)
-            return;
+        bool alreadyStarted = matchStartedRunner == currentRunner;
 
-        if (GetPlayerCount(currentRunner) < 2)
+        if (!alreadyStarted && GetPlayerCount(currentRunner) < 2)
         {
             if (beforeClientPanel != null)
                 beforeClientPanel.SetActive(true);
@@ -555,14 +553,17 @@ public class PhotonManager : MonoBehaviour, INetworkRunnerCallbacks // Interfaz 
 
         if (currentRunner.IsServer)
         {
-            if (matchResetManager == null)
+            if (!alreadyStarted)
             {
-                Debug.LogError("Falta asignar MatchResetManager");
-                return;
-            }
+                if (matchResetManager == null)
+                {
+                    Debug.LogError("Falta asignar MatchResetManager");
+                    return;
+                }
 
-            if (!matchResetManager.TryRestoreForCurrentMatch(currentRunner))
-                return;
+                if (!matchResetManager.TryRestoreForCurrentMatch(currentRunner))
+                    return;
+            }
 
             foreach (PlayerRef activePlayer in currentRunner.ActivePlayers)
             {
@@ -586,6 +587,9 @@ public class PhotonManager : MonoBehaviour, INetworkRunnerCallbacks // Interfaz 
                 );
             }
         }
+
+        if (alreadyStarted)
+            return;
 
         matchStartedRunner = currentRunner;
 
